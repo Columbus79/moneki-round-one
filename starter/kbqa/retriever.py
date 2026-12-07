@@ -236,6 +236,7 @@ class Retriever:
         window: Optional[tuple[str, str]] = None,
         numeric: bool = False,
         historical: Optional[bool] = None,
+        fill_from_filtered: bool = False,
     ) -> SearchResult:
         as_of = as_of or self.today
         if historical is None:
@@ -313,6 +314,14 @@ class Retriever:
             # 契约 §4 还要求“按相关性从高到低”：补齐之后整体再排一次。
             # 每篇文档只占一格是挑片段的规则，不是排序的规则。
             hits.sort(key=lambda hit: -hit.score)
+
+        if fill_from_filtered and len(hits) < top_k:
+            # 检索 API 的数量以整个索引为准。已过滤的版本仅在可用片段耗尽后补齐。
+            for position, chunk in enumerate(self.index.chunks):
+                if chunk.doc_id in excluded:
+                    hits.append(self._hit(position, 0.0, filtered, padded=True))
+                    if len(hits) >= top_k:
+                        break
 
         return SearchResult(
             hits=hits,

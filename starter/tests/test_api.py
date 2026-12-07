@@ -39,7 +39,9 @@ def test_metrics_daily_ok(client):
 def test_retrieve_ok(client):
     response = client.post("/api/retrieve", json={"query": "退款", "top_k": 5})
     assert response.status_code == 200
-    assert isinstance(response.json()["results"], list)
+    results = response.json()["results"]
+    assert len(results) == 5
+    assert all(result["chunk_id"] and result["text"] for result in results)
 
 
 def test_data_quality_ok(client):

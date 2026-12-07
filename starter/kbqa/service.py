@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 import time
+from datetime import date
 from typing import Any, Optional
 
 from .answerer import Answerer
@@ -18,6 +19,7 @@ from .llm import LLMClient, LLMError
 from .planner import Planner
 from .retriever import Retriever
 from .sessions import SessionStore
+from .timeparse import parse_time
 from .toolspec import TOOL_NAMES, TOOLS
 from .tools import DataTools
 from .trace import Trace, TraceStore
@@ -89,7 +91,22 @@ class Service:
         `top_k` 大于索引里的片段总数时按总数封顶——这正是契约允许少给的那种情况。
         """
         wanted = max(1, min(int(top_k or 5), len(self.index.chunks) or 1))
-        result = self.retriever.search(query or "", top_k=wanted)
+        query = query or ""
+        requested_time = parse_time(query, self.settings.today)
+        as_of = requested_time.as_of
+        has_window = requested_time.window is not None
+        if not has_window and requested_time.year is not None and requested_time.year < self.settings.today.year:
+            as_of = date(requested_time.year, 12, 31)
+            has_window = True
+        result = self.retriever.search(
+            query,
+            top_k=wanted,
+            as_of=as_of,
+            year=requested_time.year,
+            window=requested_time.window,
+            historical=False if has_window else None,
+            fill_from_filtered=True,
+        )
         return {"results": [hit.as_result() for hit in result.hits]}
 
     # -- 工具执行（live 模式下由模型驱动） ---------------------------------------
