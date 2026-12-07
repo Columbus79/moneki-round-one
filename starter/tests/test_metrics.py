@@ -55,14 +55,15 @@ def test_daily_keeps_refund_date_and_days_with_no_sales(metrics):
     assert metrics.valid_sales_rows() == 5
 
 
-def test_metrics_reject_noncanonical_iso_dates(monkeypatch):
+@pytest.mark.parametrize("invalid", ["20260701", "2026-W27-3"])
+def test_metrics_reject_noncanonical_iso_dates(monkeypatch, invalid):
     from kbqa import server
 
-    def unexpected_service():
-        pytest.fail("invalid date reached the business service")
+    class ProbeService:
+        def metrics_summary(self, *_args):
+            return {"reached_service": True}
 
-    monkeypatch.setattr(server, "service", unexpected_service)
+    monkeypatch.setattr(server, "service", ProbeService)
     with TestClient(app) as client:
-        for invalid in ("20260701", "2026-W27-3"):
-            response = client.get("/api/metrics/summary", params={"start": invalid, "end": "2026-07-03"})
-            assert response.status_code == 400
+        response = client.get("/api/metrics/summary", params={"start": invalid, "end": "2026-07-03"})
+    assert response.status_code == 400

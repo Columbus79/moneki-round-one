@@ -19,6 +19,8 @@ make rebuild DATA_DIR=/path/to/data KB_DIR=/path/to/knowledge_base
 ```
 
 `DATA_DIR`、`KB_DIR`、`VAR_DIR` 也可以直接作为环境变量传给 `make run`。
+`make rebuild` 将清洗后的 SQLite 数据库和检索索引写到 `VAR_DIR`，默认为
+`starter/var/`。更换输入时，先用同一组目录重建，再启动或重启服务。
 
 ## 目录
 

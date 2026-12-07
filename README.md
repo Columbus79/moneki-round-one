@@ -1,5 +1,40 @@
 # Moneki.ai 全栈开发实习生（AI 产品）：实操小任务
 
+## 第一轮运行与验证
+
+在仓库根目录执行以下命令。需要 Python 3.12，服务默认监听 `http://127.0.0.1:8000`。
+
+```bash
+cd starter
+python3.12 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+make rebuild
+make run
+```
+
+服务启动后，从仓库根目录另开终端运行公开评测。报告写到指定的输出目录。
+
+```bash
+python3 eval/run_eval.py --base-url http://127.0.0.1:8000 \
+  --questions eval/public_questions.jsonl --out /tmp/moneki-public-report
+make -C starter test
+```
+
+重建从 `data/pos.db` 和 `knowledge_base/` 生成 `starter/var/clean.db` 与
+`starter/var/index.json`。替换默认输入后重新执行 `make rebuild`，随后启动或重启服务。
+输入放在其他目录时，为重建和启动传入相同的路径。评测另一套题时也要把
+`run_eval.py --kb` 和 `--questions` 指向对应的输入。
+
+```bash
+cd starter
+make rebuild DATA_DIR=../alternate/data KB_DIR=../alternate/knowledge_base
+make run DATA_DIR=../alternate/data KB_DIR=../alternate/knowledge_base
+```
+
+公开评测由 **7/22** 提升到 **22/22**，测试套件 **35 项通过**。另用临时 POS 和知识库、
+共用同一运行目录做了两次重建，核对了指标、退款归属日期、文档数量和检索结果。
+排查与测试记录见 [DEBUG_LOG.md](DEBUG_LOG.md)。
+
 ## 时间
 
 任务分两轮。
