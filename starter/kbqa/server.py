@@ -50,12 +50,14 @@ class RetrieveRequest(BaseModel):
 def _bad_date(*values: str) -> Optional[JSONResponse]:
     for value in values:
         try:
-            date.fromisoformat(value)
+            if date.fromisoformat(value).isoformat() == value:
+                continue
         except (TypeError, ValueError):
-            return JSONResponse(
-                status_code=400,
-                content={"error": "日期格式必须是 YYYY-MM-DD，收到 %r" % value},
-            )
+            pass
+        return JSONResponse(
+            status_code=400,
+            content={"error": "日期格式必须是 YYYY-MM-DD，收到 %r" % value},
+        )
     return None
 
 
