@@ -122,12 +122,18 @@ def retrieve_after_rebuild(query):
     return {hit["doc_id"]: hit for hit in results}
 
 
-def test_public_retrieval_finds_new_store_notice_by_alias(isolated_knowledge_base):
+@pytest.mark.parametrize("revenue_notes", [0, 5], ids=["reported-case", "same-store-revenue"])
+def test_public_retrieval_finds_new_store_notice_by_alias(isolated_knowledge_base, revenue_notes):
     append_store_alias(isolated_knowledge_base, "S04", "三明治店")
     write_store_notice(
         isolated_knowledge_base, "KB-901", "S04", "营业时间调整通知",
         "自 2026-08-22 起，周五、周六营业至 22:00。",
     )
+    for offset in range(revenue_notes):
+        write_store_notice(
+            isolated_knowledge_base, f"KB-{920 + offset}", "S04", f"门店周报 {offset + 1}",
+            "本周周五营业额环比提升。周五营业额计算以台账为准，下个周五登记营业额。",
+        )
 
     hits = retrieve_after_rebuild("三明治店周五开到几点")
     scores = {doc_id: hit["score"] for doc_id, hit in hits.items()}
@@ -149,7 +155,7 @@ def test_public_retrieval_prefers_matching_store_and_topic(isolated_knowledge_ba
     )
     write_store_notice(
         isolated_knowledge_base, "KB-917", "S03", "取餐柜清洁安排",
-        "蒸笼食堂每日清洁取餐柜，请将抹布放回置物架。",
+        "蒸笼食堂每周六晚 21:30 清洁取餐柜，请将抹布放回置物架。",
     )
 
     hits = retrieve_after_rebuild("蒸笼食堂周六营业到几点")

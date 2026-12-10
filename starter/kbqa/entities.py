@@ -9,6 +9,8 @@ from typing import Optional
 from .aliases import AliasTable
 from .tokenizer import normalise
 
+_STORE_ID = re.compile(r"(?<![a-z0-9])s\d{1,2}(?![a-z0-9])")
+
 #: 指标的说法 -> 指标字段。这是语言词表，不是答案。
 METRIC_WORDS: list[tuple[str, tuple[str, ...]]] = [
     ("refund_amount", ("退款金额", "退了多少钱", "退款额", "退款总额", "退款多少")),
@@ -151,7 +153,7 @@ class Catalog:
     def find_store(self, text: str) -> tuple[Optional[str], Optional[str]]:
         """返回 (store_id, 未知门店编号)。问到不存在的门店时第二项非空。"""
         lowered = normalise(text)
-        for code in re.findall(r"\bs\d{1,2}\b", lowered):
+        for code in _STORE_ID.findall(lowered):
             upper = code.upper()
             if upper in self.store_ids():
                 return upper, None
@@ -169,6 +171,32 @@ class Catalog:
                     if normalise(store["store_name"]) == normalise(canonical):
                         return store["store_id"], None
         return None, None
+
+    def store_topic(self, text: str) -> tuple[Optional[str], str]:
+        """识别单店查询，返回门店编号和去掉门店称呼后的检索主题。"""
+        store_id, _ = self.find_store(text)
+        if store_id is None:
+            return None, text
+
+        store_name = self.store_name(store_id)
+        names = [store_id, store_name]
+        if self.aliases:
+            canonical = self.aliases.by_store_code(store_id) or store_name
+            names.extend(self.aliases.variants(canonical))
+        variants = {normalise(name) for name in names if name}
+        patterns = []
+        for variant in sorted(variants, key=lambda name: (-len(name), name)):
+            literal = re.escape(variant)
+            if variant.isascii():
+                literal = rf"(?<![a-z0-9]){literal}(?![a-z0-9])"
+            patterns.append(literal)
+
+        lowered = normalise(text)
+        topic = re.sub("|".join(patterns), " ", lowered).strip()
+        other_store, unknown_store = self.find_store(topic)
+        if topic == lowered.strip() or other_store or unknown_store:
+            return None, text
+        return store_id, topic
 
     def find_product(self, text: str) -> tuple[Optional[str], Optional[str]]:
         lowered = normalise(text)

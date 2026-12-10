@@ -92,6 +92,7 @@ class Service:
         """
         wanted = max(1, min(int(top_k or 5), len(self.index.chunks) or 1))
         query = query or ""
+        store_id, topic = self.catalog.store_topic(query)
         requested_time = parse_time(query, self.settings.today)
         as_of = requested_time.as_of
         has_window = requested_time.window is not None
@@ -102,10 +103,12 @@ class Service:
             query,
             top_k=wanted,
             as_of=as_of,
+            store_id=store_id,
             year=requested_time.year,
             window=requested_time.window,
             historical=False if has_window else None,
             fill_from_filtered=True,
+            store_topic=topic if store_id else "",
         )
         return {"results": [hit.as_result() for hit in result.hits]}
 

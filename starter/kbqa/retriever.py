@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
@@ -18,6 +19,11 @@ SINGLE_CHAR_WEIGHT = 0.3
 YEAR_PENALTY = 0.25
 FUTURE_PENALTY = 0.6
 STORE_HINT_BOOST = 1.15
+#: 对明确适用查询门店的片段，额外看正文是否匹配所问主题。
+STORE_TOPIC_WEIGHT = 2.0
+_HOURS_TERMS = ("营业", "开门", "关门", "闭店", "打烊")
+_HOURS_QUERY_TERMS = (*_HOURS_TERMS[1:], "营业时间", "营业到", "营业至", "开到")
+_HOURS_EVIDENCE = re.compile(r"营业(?!额|收入|利润|总额|净额)|开门|关门|闭店|打烊")
 #: 问某个时间窗里“出了什么事”时，正好在这个窗里生效的文档最可能是答案。
 WINDOW_BOOST = 1.8
 #: 文档级先验：一篇文档整体命中得好，它的其它片段也更可能是答案所在。
@@ -184,6 +190,25 @@ class Retriever:
             expansions.extend(variants)
         return merged, expansions
 
+    def _store_topic_scores(
+        self, topic: str, allowed: set[int], store_id: str
+    ) -> dict[int, float]:
+        scoped_docs = {
+            doc_id
+            for doc_id, meta in self.index.docs_meta.items()
+            if meta.get("stores_explicit") and store_id in (meta.get("stores") or [])
+        }
+        scoped = {pos for pos in allowed if self.index.chunks[pos].doc_id in scoped_docs}
+        if not scoped:
+            return {}
+
+        weights = self._weights(topic)
+        if any(term in topic for term in _HOURS_QUERY_TERMS):
+            # 同星期的清洁排班和营业额记录也可能有很高的字面分。
+            scoped = {pos for pos in scoped if _HOURS_EVIDENCE.search(self.index.chunks[pos].text)}
+            weights = dict.fromkeys(_HOURS_TERMS, 1.0) | weights
+        return self.index.score_terms(weights, scoped)
+
     def _history_factor(self, doc_id: str, historical: Optional[bool]) -> float:
         """问旧口径时，已废止的那一版才是答案，给它加权。"""
         if not historical:
@@ -192,8 +217,6 @@ class Retriever:
         return 1.6 if meta.get("superseded_by") else 0.8
 
     def _store_concepts(self, query: str) -> list[str]:
-        import re
-
         found = []
         for code in re.findall(r"\bs\d{2}\b", query.lower()):
             canonical = self.index.aliases.by_store_code(code)
@@ -237,6 +260,7 @@ class Retriever:
         numeric: bool = False,
         historical: Optional[bool] = None,
         fill_from_filtered: bool = False,
+        store_topic: str = "",
     ) -> SearchResult:
         as_of = as_of or self.today
         if historical is None:
@@ -258,6 +282,9 @@ class Retriever:
         concepts, expansions = self._concept_scores(query, allowed)
         for position, score in concepts.items():
             scores[position] = scores.get(position, 0.0) + score
+        if store_id and store_topic:
+            for position, score in self._store_topic_scores(store_topic, allowed, store_id).items():
+                scores[position] = scores.get(position, 0.0) + STORE_TOPIC_WEIGHT * score
         best_of_doc: dict[str, float] = {}
         for position, score in scores.items():
             doc_id = self.index.chunks[position].doc_id
